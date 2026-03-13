@@ -1,0 +1,7 @@
+{
+  "name": "Smart Clinic Intake",
+  "description": "Autonomous Voice AI Receptionist for clinic appointments and emergency escalation.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}
