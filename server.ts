@@ -11,13 +11,22 @@ async function startServer() {
   app.use(express.json());
 
   // --- API Routes ---
+  
+  // Get Doctors
+  app.get("/api/doctors", (req, res) => {
+    res.json(appointmentRepo.getDoctors());
+  });
 
   // Book Appointment
   app.post("/api/appointments", (req, res) => {
-    const { name, date, time, symptoms } = req.body;
+    const { name, date, time, symptoms, doctorId } = req.body;
+    console.log("Booking request received:", { name, date, time, doctorId });
     
     // Basic validation: Clinic closed on Sundays
-    const appointmentDate = new Date(date);
+    // Parse date safely to avoid timezone shifts
+    const [year, month, day] = date.split('-').map(Number);
+    const appointmentDate = new Date(year, month - 1, day);
+    
     if (appointmentDate.getDay() === 0) {
       return res.status(400).json({ 
         status: "error", 
@@ -25,12 +34,37 @@ async function startServer() {
       });
     }
 
-    const id = uuidv4().slice(0, 8).toUpperCase();
+    // Check if slot is busy for the specific doctor
     try {
-      const result = appointmentRepo.create({ id, patient_name: name, date, time, symptoms });
+      const existingAppointments = appointmentRepo.getAll();
+      const isBusy = existingAppointments.some(apt => 
+        apt.date === date && 
+        apt.time === time && 
+        apt.status === 'confirmed' &&
+        apt.doctor_id === (doctorId || 'd1')
+      );
+
+      if (isBusy) {
+        return res.status(400).json({
+          status: "error",
+          message: "This time slot is already booked for this doctor. Please choose another time or doctor."
+        });
+      }
+
+      const id = uuidv4().slice(0, 8).toUpperCase();
+      const result = appointmentRepo.create({ 
+        id, 
+        patient_name: name, 
+        doctor_id: doctorId || 'd1',
+        date, 
+        time, 
+        symptoms 
+      });
+      console.log("Appointment created successfully:", id);
       res.json(result);
     } catch (error) {
-      res.status(500).json({ status: "error", message: "Failed to book appointment" });
+      console.error("Database error during booking:", error);
+      res.status(500).json({ status: "error", message: "Failed to book appointment due to a server error." });
     }
   });
 

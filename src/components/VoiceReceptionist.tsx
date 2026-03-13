@@ -2,13 +2,14 @@ import { GoogleGenAI, LiveServerMessage, Modality, Type } from "@google/genai";
 import { useEffect, useRef, useState } from "react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { Phone } from "lucide-react";
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
 interface VoiceReceptionistProps {
-  onAppointmentBooked: () => void;
+  onAppointmentBooked: (appointment?: any) => void;
 }
 
 export function VoiceReceptionist({ onAppointmentBooked }: VoiceReceptionistProps) {
@@ -33,11 +34,12 @@ export function VoiceReceptionist({ onAppointmentBooked }: VoiceReceptionistProp
             type: Type.OBJECT,
             properties: {
               name: { type: Type.STRING, description: "Patient's full name" },
+              doctorId: { type: Type.STRING, description: "Doctor ID (d1: Dr. Rahul, d2: Dr. Priya, d3: Dr. Arjun)" },
               date: { type: Type.STRING, description: "Date of appointment (YYYY-MM-DD)" },
-              time: { type: Type.STRING, description: "Time of appointment (e.g., 4 PM)" },
+              time: { type: Type.STRING, description: "Time of appointment (e.g., 09:00 AM, 10:00 AM, 11:00 AM, 12:00 PM, 02:00 PM, 03:00 PM, 04:00 PM)" },
               symptoms: { type: Type.STRING, description: "Brief description of symptoms" },
             },
-            required: ["name", "date", "time", "symptoms"],
+            required: ["name", "doctorId", "date", "time", "symptoms"],
           },
         },
         {
@@ -90,7 +92,25 @@ export function VoiceReceptionist({ onAppointmentBooked }: VoiceReceptionistProp
           body: JSON.stringify(args),
         });
         response = await res.json();
-        if (response.status === "success") onAppointmentBooked();
+        if (response.status === "success") {
+          // The server returns { id, status } but we want to save more to history
+          // We'll pass the args (name, date, time) + the new ID
+          const doctorMap: Record<string, string> = { 
+            'dr-priya': 'Dr. Priya', 
+            'dr-arjun': 'Dr. Arjun', 
+            'dr-sarah': 'Dr. Sarah',
+            'dr-mike': 'Dr. Mike',
+            'dr-elena': 'Dr. Elena',
+            'dr-david': 'Dr. David',
+            'dr-chen': 'Dr. Chen',
+            'dr-gupta': 'Dr. Gupta',
+            'dr-patel': 'Dr. Patel'
+          };
+          onAppointmentBooked({ ...args, id: response.id, doctor_name: doctorMap[args.doctorId] });
+        } else if (response.status === "error") {
+          // Pass the error message back to the AI
+          return { status: "error", message: response.message };
+        }
       } else if (name === "checkAppointment") {
         const res = await fetch(`/api/appointments/${args.appointmentId}`);
         response = await res.json();
@@ -99,7 +119,9 @@ export function VoiceReceptionist({ onAppointmentBooked }: VoiceReceptionistProp
           method: "DELETE",
         });
         response = await res.json();
-        if (response.status === "success") onAppointmentBooked();
+        if (response.status === "success") {
+          onAppointmentBooked({ id: args.appointmentId, status: 'cancelled' });
+        }
       } else if (name === "escalateEmergency") {
         const res = await fetch("/api/emergency", {
           method: "POST",
@@ -134,10 +156,23 @@ export function VoiceReceptionist({ onAppointmentBooked }: VoiceReceptionistProp
           systemInstruction: `You are a professional and empathetic clinic receptionist for "Health Clinic". 
           Your goal is to help patients book, check, or cancel appointments.
           
+          Doctors Available:
+          - Dr. Priya (ID: dr-priya) - General Physician
+          - Dr. Arjun (ID: dr-arjun) - General Physician
+          - Dr. Sarah (ID: dr-sarah) - Dentist
+          - Dr. Mike (ID: dr-mike) - Dermatologist
+          - Dr. Elena (ID: dr-elena) - Cardiologist
+          - Dr. David (ID: dr-david) - Ophthalmologist
+          - Dr. Chen (ID: dr-chen) - Neurologist
+          - Dr. Gupta (ID: dr-gupta) - ENT Specialist
+          - Dr. Patel (ID: dr-patel) - Orthopedic Doctor
+
+          Standard Time Slots: 09:00 AM, 10:00 AM, 11:00 AM, 12:00 PM, 02:00 PM, 03:00 PM, 04:00 PM.
+
           Guidelines:
           1. Be concise and helpful.
           2. If symptoms sound life-threatening (chest pain, severe bleeding, difficulty breathing), immediately use the escalateEmergency tool.
-          3. Confirm details before booking.
+          3. Confirm doctor, date, and time before booking.
           4. The clinic is closed on Sundays. If a user asks for Sunday, explain this and offer Monday.
           5. Always provide the appointment ID after a successful booking.
           
@@ -255,24 +290,29 @@ export function VoiceReceptionist({ onAppointmentBooked }: VoiceReceptionistProp
 
   return (
     <div className="flex flex-col items-center justify-center p-8 bg-white rounded-3xl shadow-xl border border-slate-100 max-w-md w-full">
-      <div className="relative mb-8">
-        <div className={cn(
-          "w-32 h-32 rounded-full flex items-center justify-center transition-all duration-500",
-          isActive ? "bg-emerald-500 scale-110 shadow-emerald-200 shadow-2xl" : "bg-slate-100"
-        )}>
-          {isActive ? (
-            <div className="flex gap-1">
-              {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="w-1.5 h-8 bg-white rounded-full animate-bounce"
-                  style={{ animationDelay: `${i * 0.1}s` }}
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="w-4 h-4 bg-slate-300 rounded-full" />
-          )}
+      <div className="flex flex-col items-center mb-8">
+        <div className="mb-2 p-2 bg-blue-50 rounded-full">
+          <Phone className="w-4 h-4 text-blue-600" />
+        </div>
+        <div className="relative">
+          <div className={cn(
+            "w-32 h-32 rounded-full flex items-center justify-center transition-all duration-500",
+            isActive ? "bg-emerald-500 scale-110 shadow-emerald-200 shadow-2xl" : "bg-slate-100"
+          )}>
+            {isActive ? (
+              <div className="flex gap-1">
+                {[1, 2, 3].map((i) => (
+                  <div
+                    key={i}
+                    className="w-1.5 h-8 bg-white rounded-full animate-bounce"
+                    style={{ animationDelay: `${i * 0.1}s` }}
+                  />
+                ))}
+              </div>
+            ) : (
+              <Phone className="w-10 h-10 text-slate-400" />
+            )}
+          </div>
         </div>
       </div>
 
@@ -285,7 +325,7 @@ export function VoiceReceptionist({ onAppointmentBooked }: VoiceReceptionistProp
           "w-full py-4 rounded-2xl font-medium transition-all active:scale-95",
           isActive 
             ? "bg-rose-50 text-rose-600 hover:bg-rose-100" 
-            : "bg-emerald-600 text-white hover:bg-emerald-700 shadow-lg shadow-emerald-100"
+            : "bg-blue-600 text-white hover:bg-blue-700 shadow-lg shadow-blue-100"
         )}
       >
         {isActive ? "End Call" : "Call Clinic"}
@@ -295,7 +335,7 @@ export function VoiceReceptionist({ onAppointmentBooked }: VoiceReceptionistProp
         <div className="mt-6 w-full p-4 bg-slate-50 rounded-xl border border-slate-100">
           <p className="text-xs font-medium text-slate-400 uppercase tracking-wider mb-2">Live Status</p>
           <div className="flex items-center gap-2">
-            <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
+            <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse" />
             <span className="text-sm text-slate-600">AI is listening for your request...</span>
           </div>
         </div>

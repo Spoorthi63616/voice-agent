@@ -1,6 +1,7 @@
 export interface Appointment {
   id: string;
   patient_name: string;
+  doctor_name?: string;
   date: string;
   time: string;
   symptoms: string;
